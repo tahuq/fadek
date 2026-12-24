@@ -1,18 +1,23 @@
 # fadek
 
-Use fadek when you want symbol guess on monetary amounts to fail loudly in CI instead of quietly in production.
+fadek: point it at your email addresses and headers, get a list of local map findings, nothing more.
 
-Symbol guess checks for monetary amounts (python, single file, no dependencies)
+fadek - local map for email addresses and headers, in Python
+
 
 ## Documentation
 
-- [Usage](./USAGE.md)
-- [Design](./DESIGN.md)
+- [Usage guide](./USAGE.md): commands, flags and exit codes
+- [Design notes](./DESIGN.md): scope and the decisions behind the output format
+- [FAQ](./FAQ.md): common questions about local map
+- [Changelog](./CHANGELOG.md): what changed in each release
+- [Examples](./EXAMPLES.md): sample inputs and the reports they produce
+- [Releases](https://github.com/tahuq/fadek/releases) and [wiki](https://github.com/tahuq/fadek/wiki)
 
-## Quick start
+## Running it
 
 ```sh
-python -m fadek sample.money
+python -m fadek sample.email
 ```
 
 From code:
@@ -20,83 +25,84 @@ From code:
 ```python
 from main import run
 
-code = run(["--apply", "sample.money"])
+code = run(["--format ndjson", "sample.email"])
 raise SystemExit(code)
 ```
 
-Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
+Exit codes: 0 clean, 1 findings, 2 unreadable input.
 
-## The problem
+## Motivation
 
-Floating-point arithmetic cannot represent most decimal cents exactly. That alone justifies a check. Add the fact that currencies have different minor units: JPY has none, KWD has three.
+It is easy to assume this is solved. It is not: header lines must be folded under 998 characters, while display names with commas must be quoted.
 
-## Setup
+## Getting it
 
 ```sh
 pip install git+https://github.com/tahuq/fadek
 ```
 
-Zero dependencies; requires Python 3.10 or newer.
+Single file, standard library only. Works on Python 3.10 or newer.
 
-## Checks
+## What it catches
 
-- ISO 4217 codes change when currencies are redenominated.
-- Splitting an amount three ways must place the leftover cent somewhere.
-- Rounding rules (half-even vs half-up) change totals.
-- A symbol like $ is shared by many currencies.
+- A valid syntax says nothing about whether the mailbox exists.
+- The local part is case-sensitive by spec but almost never in practice.
+- Internationalized addresses need SMTPUTF8 support end to end.
+- Plus addressing (user+tag) is supported by many providers but not all.
 
-## Command-line options
+## Flags
 
 | Option | Effect |
 |---|---|
-| `--first N` | check only the first N amounts |
-| `--stop` | halt after the first failing check |
-| `--from-stdin` | take input on standard input |
-| `--no-output` | only the exit status matters |
+| `--silent` | suppress output; rely on the exit code |
+| `--limit N` | inspect at most N addresss |
+| `--fail-fast` | stop at the first finding |
 
-## Not supported
+## Known gaps
 
-Pathological inputs may be slow; correctness wins.
+Malformed addresss are flagged, not repaired.
 
-## Common questions
+## Questions
 
-**Large inputs?**
-It reads amounts incrementally, so memory use stays low.
+**Is the ordering deterministic?**
+Findings are ordered by position, then by rule name.
 
-**Same input, same output?**
-Yes, byte for byte.
+**Does it work in pipelines?**
+That is the main use. Check the exit code, or parse the ndjson.
 
-**Does it touch the original monetary amounts?**
-Never. Fixes, if requested, go to a new file.
+**Why one file?**
+So it can be vendored into a repo and reviewed in a few minutes.
 
 
-## Reporting issues
+## Helping out
 
-Open an issue with the smallest amount that shows the problem.
+Bug reports with a tiny reproducing address get fixed first.
 
-## Reference
+## Notes on email addresses and headers
 
-Floating-point arithmetic cannot represent most decimal cents exactly. Currencies have different minor units: JPY has none, KWD has three. ISO 4217 codes change when currencies are redenominated. Splitting an amount three ways must place the leftover cent somewhere. Rounding rules (half-even vs half-up) change totals. A symbol like $ is shared by many currencies.
+Header lines must be folded under 998 characters. Display names with commas must be quoted. A valid syntax says nothing about whether the mailbox exists. The local part is case-sensitive by spec but almost never in practice. Internationalized addresses need SMTPUTF8 support end to end. Plus addressing (user+tag) is supported by many providers but not all.
 
-## Example run
+## Sample output
 
 ```
-[WARN] fadek amount=1 floating-point arithmetic cannot represent most decimal cent
-[FIXABLE] fadek amount=2 currencies have different minor units: JPY has none, KWD has
-[FIXABLE] fadek amount=3 ISO 4217 codes change when currencies are redenominated
-[OK] fadek amount=4 splitting an amount three ways must place the leftover cent 
-[FIXABLE] fadek amount=5 rounding rules (half-even vs half-up) change totals
-[OK] fadek amount=6 a symbol like $ is shared by many currencies
+fadek [repair] address #1: header lines must be folded under 998 characters
+fadek [repair] address #2: display names with commas must be quoted
+fadek [note] address #3: a valid syntax says nothing about whether the mailbox exists
+fadek [note] address #4: the local part is case-sensitive by spec but almost never in
+fadek [repair] address #5: internationalized addresses need SMTPUTF8 support end to end
+fadek [repair] address #6: plus addressing (user+tag) is supported by many providers bu
+fadek [pass] address #7: header lines must be folded under 998 characters
+fadek [pass] address #8: display names with commas must be quoted
 ```
 
-## How it is tested
+## Tests
 
-Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
+Each rule has a fixture under tests/ and an expected report; the runner diffs them exactly. A fixed bug gets a new fixture.
 
-## Principles
+## Choices made
 
-Fails closed; options open it up. Everything is a command-line option. Stable ordering of results.
+Output is ordered and reproducible. Strict by default, with flags to loosen. Ambiguity is reported, never guessed.
 
-## Releases
+## History
 
-- 0.1.0 published as a GitHub release.
+- v0.1.0: initial tagged release.
